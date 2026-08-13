@@ -1,0 +1,7 @@
+name = "soon-gone-cx"
+main = "src/index.js"
+compatibility_date = "2026-08-12"
+
+[[routes]]
+pattern = "soon.gone.cx"
+custom_domain = true

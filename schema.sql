@@ -1,0 +1,3 @@
+CREATE TABLE state (id INTEGER PRIMARY KEY, count INTEGER);
+INSERT INTO state (id, count) VALUES (1, 500000);
+CREATE TABLE used_tickets (nonce TEXT PRIMARY KEY, used_at INTEGER);

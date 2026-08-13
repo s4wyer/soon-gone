@@ -93,14 +93,6 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
       personalTally.style.display = 'block';
     }
 
-    async function fetchNextTicket() {
-      try {
-        const res = await fetch('/ticket');
-        const data = await res.json();
-        if (data.ticket) currentTicket = data.ticket;
-      } catch (e) {}
-    }
-
     clickBtn.addEventListener('click', async () => {
       if (!currentTicket) return;
       const ticketToUse = currentTicket;
@@ -132,21 +124,19 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
             if (data.nextTicket) {
               currentTicket = data.nextTicket;
             } else {
-              fetchNextTicket();
+              window.location.reload();
             }
           }
-        } else if (res.status === 410) {
-          window.location.reload();
         } else {
-          fetchNextTicket();
+          window.location.reload();
         }
       } catch (e) {
-        fetchNextTicket();
+        window.location.reload();
       }
     });
 
     if (!currentTicket) {
-      fetchNextTicket();
+      window.location.reload();
     }
   </script>
 </body>
@@ -255,11 +245,11 @@ export default {
 
     if (isFinishedGlobal) {
       return new Response(BLANK_PAGE, {
-        headers: { 'content-type': 'text/html; charset=utf-8' }
+        headers: { 'content-type': 'text/html; charset=utf-8', 'x-gone': 'true' }
       });
     }
 
-    if (request.method === 'GET' && url.pathname === '/') {
+    if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/') {
       let count = 500000;
       try {
         const client = getClient(env);
@@ -270,14 +260,14 @@ export default {
       } catch (e) {
         console.error('Failed to fetch count from DB:', e);
         return new Response(BLANK_PAGE, {
-          headers: { 'content-type': 'text/html; charset=utf-8' }
+          headers: { 'content-type': 'text/html; charset=utf-8', 'x-gone': 'true' }
         });
       }
 
       if (count <= 0) {
         isFinishedGlobal = true;
         return new Response(BLANK_PAGE, {
-          headers: { 'content-type': 'text/html; charset=utf-8' }
+          headers: { 'content-type': 'text/html; charset=utf-8', 'x-gone': 'true' }
         });
       }
 
@@ -286,13 +276,6 @@ export default {
 
       return new Response(html, {
         headers: { 'content-type': 'text/html; charset=utf-8' }
-      });
-    }
-
-    if (request.method === 'GET' && url.pathname === '/ticket') {
-      const ticket = await generateTicket(env);
-      return new Response(JSON.stringify({ ticket }), {
-        headers: { 'content-type': 'application/json' }
       });
     }
 

@@ -1,6 +1,7 @@
-import { createClient } from '@libsql/client/web';
+import { createClient } from "@libsql/client/web";
 
-const BLANK_PAGE = '<html><head><title>\u200b</title></head><body></body></html>';
+const BLANK_PAGE =
+  "<html><head><title>\u200b</title></head><body></body></html>";
 
 const HTML_TEMPLATE = `<!DOCTYPE html>
 <html lang="en">
@@ -9,6 +10,7 @@ const HTML_TEMPLATE = `<!DOCTYPE html>
   <title>soon.gone.cx</title>
   <meta property="og:title" content="soon.gone.cx">
   <meta property="og:description" content="500,000 pieces. everyone decides, one at a time, what happens to them.">
+	<meta name="robots" content="noindex, nofollow, noarchive">
   <style>
     body {
       background: black;
@@ -150,7 +152,7 @@ let isFinishedGlobal = false;
 function getClient(env) {
   return createClient({
     url: env.TURSO_DATABASE_URL,
-    authToken: env.TURSO_AUTH_TOKEN
+    authToken: env.TURSO_AUTH_TOKEN,
   });
 }
 
@@ -158,24 +160,28 @@ async function signTicket(ticketObj, secret) {
   const encoder = new TextEncoder();
   const data = encoder.encode(JSON.stringify(ticketObj));
   const key = await crypto.subtle.importKey(
-    'raw', encoder.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false, ['sign']
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
   );
-  const signature = await crypto.subtle.sign('HMAC', key, data);
-  const sigHex = Array.from(new Uint8Array(signature)).map(b => b.toString(16).padStart(2, '0')).join('');
+  const signature = await crypto.subtle.sign("HMAC", key, data);
+  const sigHex = Array.from(new Uint8Array(signature))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
   return `${btoa(JSON.stringify(ticketObj))}.${sigHex}`;
 }
 
 async function verifyTicket(ticketStr, secret) {
   try {
-    const [payloadB64, sigHex] = ticketStr.split('.');
+    const [payloadB64, sigHex] = ticketStr.split(".");
     const ticketObj = JSON.parse(atob(payloadB64));
     if (ticketObj.exp < Date.now()) return null;
-    
+
     const expectedSigStr = await signTicket(ticketObj, secret);
-    const expectedSigHex = expectedSigStr.split('.')[1];
-    
+    const expectedSigHex = expectedSigStr.split(".")[1];
+
     if (sigHex === expectedSigHex) return ticketObj;
     return null;
   } catch (e) {
@@ -185,42 +191,47 @@ async function verifyTicket(ticketStr, secret) {
 
 async function generateTicket(env) {
   const nonce = crypto.randomUUID();
-  const exp = Date.now() + 1000 * 60 * 5; 
+  const exp = Date.now() + 1000 * 60 * 5;
   return await signTicket({ nonce, exp }, env.TICKET_SECRET);
 }
 
 async function performCleanup(env) {
   try {
     const res = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}`, {
-      method: 'DELETE',
+      method: "DELETE",
       headers: {
-        'Authorization': `Bearer ${env.GITHUB_TOKEN}`,
-        'Accept': 'application/vnd.github.v3+json',
-        'User-Agent': 'soon-gone-cx'
-      }
+        Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+        Accept: "application/vnd.github.v3+json",
+        "User-Agent": "soon-gone-cx",
+      },
     });
-    if (!res.ok) console.error('Github repo deletion failed with status', res.status);
+    if (!res.ok)
+      console.error("Github repo deletion failed with status", res.status);
   } catch (e) {
-    console.error('Github repo deletion failed', e);
+    console.error("Github repo deletion failed", e);
   }
 
   try {
-    const res = await fetch(`https://api.turso.tech/v1/organizations/${env.TURSO_ORG}/databases/${env.TURSO_DB_NAME}`, {
-      method: 'DELETE',
-      headers: {
-        'Authorization': `Bearer ${env.TURSO_API_TOKEN}`,
-      }
-    });
-    if (!res.ok) console.error('Turso DB deletion failed with status', res.status);
+    const res = await fetch(
+      `https://api.turso.tech/v1/organizations/${env.TURSO_ORG}/databases/${env.TURSO_DB_NAME}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${env.TURSO_API_TOKEN}`,
+        },
+      },
+    );
+    if (!res.ok)
+      console.error("Turso DB deletion failed with status", res.status);
   } catch (e) {
-    console.error('Turso DB deletion failed', e);
+    console.error("Turso DB deletion failed", e);
   }
 }
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+    const ip = request.headers.get("cf-connecting-ip") || "unknown";
 
     const now = Date.now();
     if (!rateLimit.has(ip)) {
@@ -233,7 +244,7 @@ export default {
       } else {
         limit.count++;
         if (limit.count > RATE_LIMIT_MAX) {
-          return new Response('Too Many Requests', { status: 429 });
+          return new Response("Too Many Requests", { status: 429 });
         }
       }
     }
@@ -245,74 +256,102 @@ export default {
 
     if (isFinishedGlobal) {
       return new Response(BLANK_PAGE, {
-        headers: { 'content-type': 'text/html; charset=utf-8', 'x-gone': 'true' }
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "x-gone": "true",
+        },
       });
     }
 
-    if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/') {
+    if (
+      (request.method === "GET" || request.method === "HEAD") &&
+      url.pathname === "/"
+    ) {
       let count = 500000;
       try {
         const client = getClient(env);
-        const res = await client.execute('SELECT count FROM state WHERE id = 1');
+        const res = await client.execute(
+          "SELECT count FROM state WHERE id = 1",
+        );
         if (res.rows.length > 0) {
           count = res.rows[0].count;
         }
       } catch (e) {
-        console.error('Failed to fetch count from DB:', e);
+        console.error("Failed to fetch count from DB:", e);
         return new Response(BLANK_PAGE, {
-          headers: { 'content-type': 'text/html; charset=utf-8', 'x-gone': 'true' }
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "x-gone": "true",
+          },
         });
       }
 
       if (count <= 0) {
         isFinishedGlobal = true;
         return new Response(BLANK_PAGE, {
-          headers: { 'content-type': 'text/html; charset=utf-8', 'x-gone': 'true' }
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "x-gone": "true",
+          },
         });
       }
 
       const ticket = await generateTicket(env);
-      const html = HTML_TEMPLATE.replace('{{COUNT}}', count).replace('{{TICKET}}', ticket);
+      const html = HTML_TEMPLATE.replace("{{COUNT}}", count).replace(
+        "{{TICKET}}",
+        ticket,
+      );
 
       return new Response(html, {
-        headers: { 'content-type': 'text/html; charset=utf-8' }
+        headers: { "content-type": "text/html; charset=utf-8" },
       });
     }
 
-    if (request.method === 'POST' && url.pathname === '/click') {
+    if (request.method === "POST" && url.pathname === "/click") {
       try {
         const body = await request.json();
         const ticketStr = body.ticket;
-        if (!ticketStr) return new Response('Missing ticket', { status: 400 });
+        if (!ticketStr) return new Response("Missing ticket", { status: 400 });
 
         const ticketObj = await verifyTicket(ticketStr, env.TICKET_SECRET);
-        if (!ticketObj) return new Response('Invalid or expired ticket', { status: 400 });
+        if (!ticketObj)
+          return new Response("Invalid or expired ticket", { status: 400 });
 
         const client = getClient(env);
 
         const batch = await client.batch([
-          { sql: 'INSERT INTO used_tickets (nonce, used_at) VALUES (?, ?)', args: [ticketObj.nonce, Date.now()] },
-          { sql: 'UPDATE state SET count = count - 1 WHERE id = 1 AND count > 0 RETURNING count', args: [] }
+          {
+            sql: "INSERT INTO used_tickets (nonce, used_at) VALUES (?, ?)",
+            args: [ticketObj.nonce, Date.now()],
+          },
+          {
+            sql: "UPDATE state SET count = count - 1 WHERE id = 1 AND count > 0 RETURNING count",
+            args: [],
+          },
         ]);
 
         const updateRes = batch[1];
         if (updateRes.rows.length === 0) {
           isFinishedGlobal = true;
-          return new Response(JSON.stringify({ error: 'already 0' }), { status: 410 });
+          return new Response(JSON.stringify({ error: "already 0" }), {
+            status: 410,
+          });
         }
 
         const newCount = updateRes.rows[0].count;
         const pieceTaken = 500000 - newCount;
-        
+
         let responsePayload = {
           count: newCount,
           piece: pieceTaken,
-          nextTicket: await generateTicket(env)
+          nextTicket: await generateTicket(env),
         };
 
         if (newCount === 0) {
           isFinishedGlobal = true;
-          responsePayload.message = env.FINAL_MESSAGE || "congratulations. you're the last person who will ever see this page. there was nothing after piece 500,000.";
+          responsePayload.message =
+            env.FINAL_MESSAGE ||
+            "congratulations. you're the last person who will ever see this page. there was nothing after piece 500,000.";
           if (env.FINAL_MESSAGE_PT_2) {
             responsePayload.message2 = env.FINAL_MESSAGE_PT_2;
           }
@@ -320,17 +359,16 @@ export default {
         }
 
         return new Response(JSON.stringify(responsePayload), {
-          headers: { 'content-type': 'application/json' }
+          headers: { "content-type": "application/json" },
         });
-
       } catch (e) {
-        if (e.message && e.message.includes('UNIQUE constraint failed')) {
-          return new Response('Ticket already used', { status: 400 });
+        if (e.message && e.message.includes("UNIQUE constraint failed")) {
+          return new Response("Ticket already used", { status: 400 });
         }
-        return new Response('Internal Server Error', { status: 500 });
+        return new Response("Internal Server Error", { status: 500 });
       }
     }
 
-    return new Response('Not found', { status: 404 });
-  }
+    return new Response("Not found", { status: 404 });
+  },
 };
